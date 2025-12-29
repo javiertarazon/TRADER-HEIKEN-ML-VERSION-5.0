@@ -77,7 +77,7 @@ class StrategyOptimizer:
             'maximize': ['total_pnl', 'win_rate', 'pnl_return'],
             'minimize': ['max_drawdown'],
             'constraints': {
-                'min_trades': 50,  # Más trades para mayor robustez
+                'min_trades': 10,  # Reducido para datasets pequeños (M15, 6 meses)
                 'max_drawdown_limit': 0.08,  # Máximo 8% drawdown
                 'min_win_rate': 0.80,  # WIN_RATE > 80% (objetivo principal)
                 'min_pnl_return': 352.79  # ROI +5% sobre baseline (335.99% + 5%)

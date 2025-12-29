@@ -680,7 +680,47 @@ async def ensure_data_availability(symbol: str, timeframe: str = '4h',
     except Exception as e:
         logger.warning(f"Error verificando CSV para {symbol}: {e}")
     
-    # 3. TERCERO: Descargar automáticamente si no existen datos
+    # 3. TERCERO: Intentar con MT5 (datos reales) antes de la descarga automática
+    logger.info(f"🔄 Intentando obtener datos de MT5 para {symbol} ({start_date} → {end_date})")
+    
+    try:
+        # Usar el MT5Downloader del core (módulo mt5_data_manager no existe)
+        from core.mt5_downloader import MT5Downloader
+        
+        # Crear instancia del downloader
+        mt5_downloader = MT5Downloader(config.mt5 if hasattr(config, 'mt5') else None)
+        
+        if mt5_downloader.initialize():
+            # Intentar descargar datos
+            mt5_data = mt5_downloader.download_symbol_data(symbol, timeframe, start_date, end_date)
+            mt5_downloader.shutdown()
+            
+            if mt5_data is not None and not mt5_data.empty:
+                logger.info(f"✅ Datos obtenidos exitosamente de MT5 para {symbol}: {len(mt5_data)} filas")
+                
+                # Guardar en SQLite para futuras consultas
+                try:
+                    storage.save_data(mt5_data, symbol, timeframe)
+                    logger.info(f"💾 Datos MT5 guardados en SQLite para {symbol}")
+                except Exception as e:
+                    logger.warning(f"No se pudieron guardar datos MT5 en SQLite: {e}")
+                
+                # Guardar también en CSV como backup
+                try:
+                    _save_csv_data(mt5_data, symbol, timeframe)
+                    logger.info(f"💾 Datos MT5 guardados en CSV para {symbol}")
+                except Exception as e:
+                    logger.warning(f"No se pudieron guardar datos MT5 en CSV: {e}")
+                
+                return mt5_data
+            else:
+                logger.warning(f"⚠️ No se pudieron obtener datos de MT5 para {symbol}")
+        else:
+            logger.warning(f"⚠️ MT5 no se pudo inicializar")
+    except Exception as e:
+        logger.warning(f"⚠️ Error obteniendo datos de MT5 para {symbol}: {e}")
+    
+    # 4. CUARTO: Descargar automáticamente si MT5 falla
     logger.info(f"🔄 Descargando datos automáticamente para {symbol} ({start_date} → {end_date})")
     
     try:
@@ -728,6 +768,29 @@ def _load_csv_data(symbol: str, timeframe: str) -> Optional[pd.DataFrame]:
     except Exception as e:
         logger.warning(f"Error cargando CSV para {symbol}: {e}")
         return None
+
+def _save_csv_data(data: pd.DataFrame, symbol: str, timeframe: str) -> bool:
+    """Guarda datos en archivo CSV"""
+    try:
+        import os
+        from pathlib import Path
+        
+        # Crear directorio si no existe
+        csv_dir = Path(__file__).parent.parent / 'data' / 'csv'
+        csv_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Normalizar nombre de símbolo: reemplazar espacios por guiones bajos
+        csv_filename = f"{symbol.replace('/', '_').replace(' ', '_')}_{timeframe}.csv"
+        csv_path = csv_dir / csv_filename
+        
+        # Guardar datos
+        data.to_csv(csv_path, index=False)
+        logger.info(f"💾 Datos guardados en CSV: {csv_path}")
+        return True
+        
+    except Exception as e:
+        logger.error(f"Error guardando CSV para {symbol}: {e}")
+        return False
 
 async def _download_symbol_data(symbol: str, timeframe: str, start_date: str, 
                               end_date: str, config: dict) -> Optional[pd.DataFrame]:

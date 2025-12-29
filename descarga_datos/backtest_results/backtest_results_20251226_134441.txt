@@ -1,0 +1,41 @@
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║              BACKTEST MT5 CON DATOS REALES DE MERCADO                                                        ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+🎯 FUENTE DE DATOS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• Origen: MT5_REAL_DATA
+• Integridad: VALIDATED
+• Tipo: DATOS REALES DE MERCADO (DESCARGADOS DESDE MT5)
+
+📊 CONFIGURACIÓN DEL BACKTEST
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• Período: 2024-06-01 00:00:00 a 2024-12-31 00:00:00
+• Símbolos: EURUSD, GBPUSD
+• Capital Inicial: $10,000.00
+• Temporalidad: 4h
+• Estrategia: ultra_detailed_heikin_ashi_ml_strategy
+
+💰 RESULTADOS FINANCIEROS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• Total P&L: $12,055.49 (120.55%)
+• Capital Final: $22,055.49
+• Profit Factor: 2.15
+• Sharpe Ratio: 3.73
+
+📈 MÉTRICAS DE RENDIMIENTO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• Total de Trades: 160
+• Win Rate: 44.4% (Objetivo: 80%)
+• Trades Ganadores: 71
+• Trades Perdedores: 89
+• Máximo Drawdown: 19.43% (Límite: 5%)
+
+✅ VALIDACIÓN DE REQUISITOS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• Win Rate: ❌
+• Profit Factor: ✅
+• Drawdown: ❌
+
+• Estado General: ❌ RECHAZADO

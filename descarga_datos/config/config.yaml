@@ -1,17 +1,59 @@
 # ✅ CONFIGURACIÓN PRODUCTIVA CENTRALIZADA - BOT TRADER v4.8
-# Sistema migrado a MT5 con Volatility 75 Index de Deriv
-# TIMEFRAME: 15m (alineado con modelo ML entrenado)
-# CAPITAL: 10000 USD (demo Deriv)
-# 🔄 ACTUALIZADO: 1-Nov-2025 - Usando MT5 Deriv para Trading con Volatility Indices
+# Sistema migrado a MT5 con Forex EURUSD
+# TIMEFRAME: 15m (temporalidad para backtest)
+# CAPITAL: 1000 USD (demo MT5)
+# 🔄 ACTUALIZADO: 28-Dic-2025 - Configuración optimizada para MT5 Forex EURUSD 15m
 
-active_exchange: binance
+active_exchange: mt5
+
+# 🎯 CONFIGURACIÓN GLOBAL - ACCESO DIRECTO
+symbols:
+  - EURUSD                         # ✅ Símbolo: EURUSD (MT5 Forex)
+timeframe: M15                     # ⏰ Timeframe: 15 minutos
+
+# Configuración MT5
+mt5:
+  # Prioridad de fuentes de datos: 1) SQLite local, 2) CSV local, 3) MT5 real
+  data_sources:
+    priority: ['sqlite', 'csv', 'mt5_real']
+    
+  # Configuración de conexión MT5 (se sobreescribe con variables de entorno)
+  connection:
+    login: 5022615808
+    password: "3h)Yah8d"
+    server: "MetaQuotes-Demo"
+    
+  # Configuración de descarga de datos MT5
+  download:
+    batch_days: 90  # MT5 limita descargas a 90 días por lote
+    retry_attempts: 3
+    retry_delay: 5  # segundos
+    
+  # Validación de datos MT5
+  validation:
+    min_candles: 10
+    max_gap_hours: 24  # Máximo gap permitido en horas
+    min_volatility: 0.0001  # Mínima volatilidad esperada
+    
+  # Símbolos disponibles en MT5
+  symbols:
+    - EURUSD
+    - GBPUSD
+    - USDJPY
+    - AUDUSD
+    - USDCAD
+    - USDCHF
+    - NZDUSD
+    - XAUUSD  # Oro
 
 backtesting:
   commission: 0.1                    # 0.1% comisión
   data_quality: null
-  end_date: '2025-10-24'             # Backtest: 24-Junio-2024 a 24-Oct-2025
+  end_date: '2025-12-28'             # Backtest: hasta fecha actual (Out-of-sample)
   initial_capital: 1000              # 1000 USD (Capital inicial)
-  start_date: '2024-06-01'           # Backtest: 01-Junio-2024
+  start_date: '2025-01-01'           # Backtest: 01-Ene-2025 a 28-Dic-2025 (1 año)
+  # ⚠️ PERÍODO FIJO - NO MODIFICAR SIN AUTORIZACIÓN
+  # Este período es OUT-OF-SAMPLE (posterior a Training/Validation/Optimization)
   
   # ✅ PARÁMETROS BASE - Copiados de config_original.yaml
   base_parameters:
@@ -24,42 +66,44 @@ backtesting:
     max_drawdown: 0.03
     max_portfolio_heat: 0.05
     min_rr_ratio: 2.5
-    ml_threshold: 0.2
-    ml_threshold_max: 0.8
-    ml_threshold_min: 0.2
-    risk_per_trade: 0.02
+    ml_threshold: 0.55
+    ml_threshold_max: 0.85
+    ml_threshold_min: 0.45
+    risk_per_trade: 0.015
     sar_acceleration: 0.04
     sar_maximum: 0.26
     stoch_overbought: 70
     stoch_oversold: 35
-    stop_loss_atr_multiplier: 2.25
-    take_profit_atr_multiplier: 3.75
+    stop_loss_atr_multiplier: 2.5
+    take_profit_atr_multiplier: 4.5
   # Permitir instrumentos sintéticos (ej. Volatility Indices) con volume=0
   # Ajuste temporal: 0.0 para evitar que filtros de volumen bloqueen señales en live
   volume_ratio_min: 0.0
   
-  # ⚠️ PARÁMETROS OPTIMIZADOS (Por símbolo)
+  # ⚠️ PARÁMETROS OPTIMIZADOS (Por símbolo) - Actualizado 28-Dic-2025
+  # Trial 9 Optuna: 23 trades, 100% win rate, P&L $2,552.05
   optimized_parameters:
     EURUSD:
-      atr_period: 17
-      cci_threshold: 90
-      ema_trend_period: 50
-      kelly_fraction: 0.1
+      atr_period: 14
+      cci_threshold: 120
+      ema_trend_period: 15
+      kelly_fraction: 0.4
       liquidity_score_min: 5
-      max_concurrent_trades: 1
-      max_drawdown: 0.03
-      max_portfolio_heat: 0.05
-      min_rr_ratio: 2.5
-      ml_threshold: 0.2
-      ml_threshold_max: 0.8
-      ml_threshold_min: 0.2
-      risk_per_trade: 0.02
-      sar_acceleration: 0.04
-      sar_maximum: 0.26
-      stoch_overbought: 70
+      max_concurrent_trades: 3
+      max_drawdown: 0.10
+      max_portfolio_heat: 0.14
+      min_rr_ratio: 3.0
+      ml_threshold: 0.25
+      ml_threshold_max: 0.85
+      ml_threshold_min: 0.25
+      risk_per_trade: 0.015
+      sar_acceleration: 0.29
+      sar_maximum: 0.16
+      stoch_overbought: 75
       stoch_oversold: 35
       stop_loss_atr_multiplier: 2.25
-      take_profit_atr_multiplier: 3.75
+      take_profit_atr_multiplier: 3.25
+      volume_ratio_min: 1.0
   # EURUSD tiene volumen normal en Forex
   volume_ratio_min: 0.1
   # Forzar umbral de volumen a 0 para que checks como `volume > 0` no bloqueen señales
@@ -84,21 +128,27 @@ backtesting:
   
   symbols:
     - EURUSD                         # ✅ Símbolo: EURUSD (MT5 Forex)
-  timeframe: 4h                      # Timeframe para Forex
+  timeframe: 15m                     # Timeframe para Forex (15 minutos)
   
   # ========== TIPO DE TRADING ==========
-  # MT5 Deriv usa margin trading con apalancamiento
-  trading_mode: margin              # MARGIN: Apalancamiento directo en Deriv
+  # MT5 Forex trading
+  trading_mode: forex              # FOREX: Trading directo en MT5
   
-  # Configuración de Margin Trading (DERIV MT5)
+  # Configuración de Forex Trading (MT5)
   margin_type: cross                # 'cross' (riesgo compartido)
   margin_leverage: 1                # 1x para demo (sin apalancamiento inicial)
 
-# ⚡ CONFIGURACIÓN LIVE TRADING - MT5 DERIV (v4.9)
+# ⚡ CONFIGURACIÓN LIVE TRADING - MT5 FOREX (v4.9)
 live_trading:
+  # Configuración de símbolos para live trading
+  symbols:
+    - EURUSD                         # ✅ Símbolo: EURUSD (MT5 Forex)
+  timeframes:
+    - 15m                            # Timeframe para live trading
+  
   # Configuración de cuenta y modo de trading
-  account_type: 'DEMO'              # 'DEMO' para Deriv demo account
-  trading_mode: 'margin'            # 'margin' para MT5 Deriv
+  account_type: 'DEMO'              # 'DEMO' para MT5 demo account
+  trading_mode: 'forex'            # 'forex' para MT5 Forex
   enable_position_limit: true       # Limitar posiciones concurrentes
   max_positions: 5                  # Máximo 5 posiciones concurrentes (v4.9 FIX)
   allow_multiple_positions_same_symbol: true  # Permite múltiples por símbolo (v4.9 FIX)
@@ -117,7 +167,7 @@ live_trading:
   order_lock_timeout: 30            # Timeout para bloqueo de órdenes
   
   # Configuración específica de MT5
-  margin_type: 'cross'              # 'cross' para Deriv
+  margin_type: 'cross'              # 'cross' para Forex
   margin_leverage: 1                # 1x leverage (sin apalancamiento para demo)
   
   # Configuración de cierre automático (v4.9)
@@ -140,15 +190,15 @@ data:
   max_retries: 3
   retry_delay: 5
   use_ccxt_for_crypto: false        # ❌ DESACTIVADO - Usando MT5
-  use_mt5_for_stocks: true          # ✅ ACTIVADO - Usando MT5 para Volatility Indices
+  use_mt5_for_stocks: true          # ✅ ACTIVADO - Usando MT5 para Forex
   validate_data: true
 
-# 🔧 CONFIGURACIÓN MT5 - DERIV
+# 🔧 CONFIGURACIÓN MT5 - FOREX
 mt5:
   enabled: true                     # ✅ ACTIVADO - Proveedor principal
   login: 5899273                    # ⚠️ Se carga desde .env: MT5_LOGIN
   password: ''                      # ⚠️ Se carga desde .env: MT5_PASSWORD
-  server: 'Deriv-Demo'              # Servidor Deriv Demo
+  server: 'MetaQuotes-Demo'         # Servidor MT5 Demo
   terminal_path: 'C:\\Program Files\\MetaTrader 5\\terminal64.exe'  # Ruta MT5
   timeout: 30000
 
@@ -156,13 +206,13 @@ exchanges:
   binance:
     api_key: ''
     api_secret: ''
-    enabled: false         # ❌ DESACTIVADO - Usando MT5 Deriv
+    enabled: false         # ❌ DESACTIVADO - Usando MT5 Forex
     sandbox: true
     timeout: 30000
   kraken:
     api_key: ''
     api_secret: ''
-    enabled: false         # ❌ DESACTIVADO - Usando MT5 Deriv
+    enabled: false         # ❌ DESACTIVADO - Usando MT5 Forex
     sandbox: true
     timeout: 30000
   krakenfutures:
@@ -241,23 +291,30 @@ live_trading_test:
 # stoch_oversold               | 35        | 30      | ↓ Más oportunidades
 # volume_ratio_min             | 0.3       | 0.2     | ↓ Menos restrictivo
 
-# 🧠 CONFIGURACIÓN DE ENTRENAMIENTO ML - OPTIMIZADO PARA >0.6 ACCURACY
+# 🧠 CONFIGURACIÓN DE ENTRENAMIENTO ML - PERÍODOS FIJOS (Sin Data Leakage)
+# =====================================================================================
+# LÍNEA TEMPORAL FIJA PARA TODOS LOS SÍMBOLOS:
+# |------TRAINING------|--VALIDATION--|--OPTIMIZATION--|----BACKTEST----|
+# 2022-01-01         2022-12-31     2023-12-31       2024-12-31       2025-12-28
+#                    2023-01-01     2024-01-01       2025-01-01
+# =====================================================================================
+# ⚠️ ESTOS PERÍODOS SON FIJOS - NO MODIFICAR SIN AUTORIZACIÓN EXPLÍCITA
+# ⚠️ NOTA: MT5 solo tiene datos M15 desde 2021-12-22, por lo que Training usa 2022
+# =====================================================================================
 ml_training:
   training:
-    train_start: '2023-06-01'    # Entrenamiento: 01-Jun-2023 a 31-Dic-2024 (19 meses)
-    train_end: '2024-12-31'      # Fin período entrenamiento
-    val_start: '2025-01-01'      # Validación: 01-Ene-2025 a 01-Jun-2025 (5 meses)
-    val_end: '2025-06-01'        # Fin período validación
-    # 🔥 MEJORAS PARA >0.6 ACCURACY:
-    # - Más datos de entrenamiento (19 meses vs previos)
-    # - Validación separada temporalmente para evitar overfitting
-    # - Balanceo de clases automático en RandomForest
-    # - Features mejoradas: 48+ características vs 25 previas
-    # - Target más predictivo: movimientos significativos normalizados por ATR
+    train_start: '2022-01-01'    # Entrenamiento: 01-Ene-2022 a 31-Dic-2022 (1 año)
+    train_end: '2022-12-31'      # Fin período entrenamiento
+    val_start: '2023-01-01'      # Validación: 01-Ene-2023 a 31-Dic-2023 (1 año)
+    val_end: '2023-12-31'        # Fin período validación
+    # 🔥 PREVENCIÓN DE DATA LEAKAGE:
+    # - Training (2022) y Validation (2023) son MUTUAMENTE EXCLUYENTES
+    # - Los datos se descargan automáticamente si no existen en SQLite
+    # - Estos períodos aplican a TODOS los símbolos
   optimization:
     enabled: true                # ✅ HABILITADO - Ejecutar optimización
-    opt_start: '2024-06-01'      # Optimización: 01-Jun-2024 a 01-Jun-2025 (12 meses)
-    opt_end: '2025-06-01'        # Fin período optimización
+    opt_start: '2024-01-01'      # Optimización: 01-Ene-2024 a 31-Dic-2024 (1 año)
+    opt_end: '2024-12-31'        # Fin período optimización
 
 # 📊 CAMBIOS EN v4.8
 # ==================

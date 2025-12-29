@@ -47,17 +47,19 @@ class MLTrainer:
         }
 
         # Configuración de períodos de entrenamiento desde objeto Config
+        # ⚠️ PERÍODOS FIJOS: Training 2022, Validation 2023
         if hasattr(self.config, 'ml_training'):
             training_config = self.config.ml_training.training
-            self.train_start = training_config.get('train_start', '2023-01-01')
-            self.train_end = training_config.get('train_end', '2023-12-31')
-            self.val_start = training_config.get('val_start', '2024-01-01')
-            self.val_end = training_config.get('val_end', '2025-10-06')
+            self.train_start = training_config.get('train_start', '2022-01-01')
+            self.train_end = training_config.get('train_end', '2022-12-31')
+            self.val_start = training_config.get('val_start', '2023-01-01')
+            self.val_end = training_config.get('val_end', '2023-12-31')
         else:
-            self.train_start = '2023-01-01'
-            self.train_end = '2023-12-31'
-            self.val_start = '2024-01-01'
-            self.val_end = '2025-10-06'
+            # Fallback con períodos fijos (NO MODIFICAR)
+            self.train_start = '2022-01-01'  # 1 año de entrenamiento
+            self.train_end = '2022-12-31'
+            self.val_start = '2023-01-01'    # 1 año de validación
+            self.val_end = '2023-12-31'
             
         # Usar la ruta centralizada en descarga_datos/models
         self.models_dir = Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) / 'models' / symbol.replace('/', '_')
@@ -160,6 +162,12 @@ class MLTrainer:
                     if all_data is not None and not all_data.empty and len(all_data) >= 100:
                         logger.info(f'✅ Usando datos SQLite disponibles: {len(all_data)} registros para {self.symbol}')
 
+                        # CRÍTICO: Establecer timestamp como índice DatetimeIndex
+                        if 'timestamp' in all_data.columns:
+                            all_data['timestamp'] = pd.to_datetime(all_data['timestamp'])
+                            all_data = all_data.set_index('timestamp')
+                            all_data.index.name = 'timestamp'
+                        
                         # Si tenemos suficientes datos, usarlos (incluso si no cubren exactamente el período requerido)
                         # El modelo se entrenará con los datos disponibles
                         return all_data
@@ -232,17 +240,20 @@ class MLTrainer:
         df['trend_strength'] = abs(df['ema_10'] - df['ema_20']) / df['atr']
 
         # Calcular features adicionales de Bollinger Bands (igual que en la estrategia)
-        import talib
+        from utils.talib_wrapper import TalibWrapper as talib
         df['bb_upper'], df['bb_middle'], df['bb_lower'] = talib.BBANDS(df['close'], timeperiod=20)
         df['bb_width'] = (df['bb_upper'] - df['bb_lower']) / df['bb_middle']
 
         return df
 
     def create_labels(self, df):
+        # Usar retornos futuros más suaves para M15 (menor threshold para más señales)
         future_returns = df['close'].shift(-5) / df['close'] - 1
         labels = pd.Series(index=df.index, dtype=float)
-        labels[future_returns > 0.005] = 1
-        labels[future_returns < -0.005] = 0
+        # Para M15: threshold más bajo (0.001 = 0.1% = 10 pips en EURUSD)
+        labels[future_returns > 0.001] = 1   # Señal alcista
+        labels[future_returns < -0.001] = 0  # Señal bajista
+        # Los retornos entre -0.1% y +0.1% se dejan como NaN (neutral/no operar)
         return labels
 
     def select_features(self):
@@ -550,12 +561,14 @@ class MLTrainer:
         return asyncio.run(self.run())
 
 async def main():
-    # SOLO BTC/USDT con período ampliado (2020-2024)
-    symbol = 'BTC/USDT'
+    # Configuración desde config.yaml - Períodos fijos
+    # Training: 2021-2022, Validation: 2023
+    symbol = 'EURUSD'
+    timeframe = 'M15'
     logger.info(f'═══════════════════════════════════════════════════')
-    logger.info(f'🚀 ENTRENAMIENTO ML - {symbol}')
+    logger.info(f'🚀 ENTRENAMIENTO ML - {symbol} {timeframe}')
     logger.info(f'═══════════════════════════════════════════════════')
-    trainer = MLTrainer(symbol, '4h')
+    trainer = MLTrainer(symbol, timeframe)
     await trainer.run()
     logger.info(f'✅ Entrenamiento completado para {symbol}')
 

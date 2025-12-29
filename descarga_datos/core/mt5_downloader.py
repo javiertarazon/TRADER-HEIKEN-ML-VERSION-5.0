@@ -269,9 +269,13 @@ class MT5Downloader:
             return None
 
     def _convert_timeframe(self, timeframe: str) -> Optional[int]:
-        """Convierte timeframe string a constante MT5"""
+        """Convierte timeframe string a constante MT5. Soporta formatos MT5 (M15) y estándar (15m)"""
         if not MT5_AVAILABLE:
             return None
+
+        # Normalizar timeframe primero
+        from utils.market_sessions import normalize_timeframe
+        tf = normalize_timeframe(timeframe)
 
         mapping = {
             '1m': mt5.TIMEFRAME_M1,
@@ -284,7 +288,7 @@ class MT5Downloader:
             '1w': mt5.TIMEFRAME_W1,
             '1M': mt5.TIMEFRAME_MN1
         }
-        return mapping.get(timeframe)
+        return mapping.get(tf)
 
     def get_available_symbols(self) -> List[str]:
         """Obtiene lista de símbolos disponibles"""

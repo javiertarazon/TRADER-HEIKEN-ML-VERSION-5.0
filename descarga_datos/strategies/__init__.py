@@ -5,9 +5,10 @@
 try:
     from .ultra_detailed_heikin_ashi_ml_strategy import UltraDetailedHeikinAshiMLStrategy
     ULTRA_AVAILABLE = True
-except ImportError as e:
+except (ImportError, RuntimeError, Exception) as e:
     ULTRA_AVAILABLE = False
     UltraDetailedHeikinAshiMLStrategy = None
+    # No imprimir error para evitar ruido en el log si no se usa esta estrategia
     print(f"Advertencia: UltraDetailedHeikinAshiMLStrategy no disponible: {e}")
 
 # Lista de exports disponible

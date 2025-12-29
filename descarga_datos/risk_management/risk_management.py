@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 from enum import Enum
 from utils.logger import get_logger
 from risk_management.trailing_stop_manager import TrailingStopManager
+from risk_management.scaled_take_profit import ScaledTakeProfitManager, TPLevel
 
 logger = get_logger(__name__)
 
@@ -73,13 +74,16 @@ class RiskConfig:
 class AdvancedRiskManager:
     """Gestor avanzado de riesgo para trading"""
     
-    def __init__(self):
+    def __init__(self, scaled_tp_config: Dict = None):
         self.logger = get_logger(__name__ + ".AdvancedRiskManager")
         self.trade_history = []
         self.lookback_period = 100  # Número de trades para calcular métricas
         
         # FASE 7 - TRAILING STOPS: Inicializar gestor de trailing stops
         self.trailing_stop_manager = TrailingStopManager(logger=self.logger)
+        
+        # SISTEMA DE TAKE PROFIT ESCALONADO: Inicializar gestor
+        self.scaled_tp_manager = ScaledTakeProfitManager(scaled_tp_config or {})
         
     def calculate_kelly_fraction(self, 
                                 win_rate: float, 
@@ -356,6 +360,90 @@ class AdvancedRiskManager:
         if len(self.trade_history) > self.lookback_period:
             self.trade_history = self.trade_history[-self.lookback_period:]
     
+    def calculate_scaled_take_profit(self, 
+                                   entry_price: float,
+                                   stop_loss: float,
+                                   atr: float,
+                                   position_size: float,
+                                   direction: str,
+                                   symbol: str,
+                                   custom_config: Dict = None) -> Dict[str, Any]:
+        """
+        Calcula niveles de take profit escalonado basados en volatilidad
+        
+        Args:
+            entry_price: Precio de entrada
+            stop_loss: Precio del stop loss
+            atr: Average True Range (volatilidad)
+            position_size: Tamaño de la posición
+            direction: Dirección ('buy' o 'sell')
+            symbol: Símbolo del activo
+            custom_config: Configuración personalizada para TP escalonado
+            
+        Returns:
+            Diccionario con niveles de TP y métricas
+        """
+        try:
+            self.logger.info(f"🎯 Calculando TP escalonado para {symbol} - Entry: {entry_price}, SL: {stop_loss}, ATR: {atr}")
+            
+            # Convertir dirección a signal_direction (1 para BUY, -1 para SELL)
+            signal_direction = 1 if direction.lower() == 'buy' else -1
+            
+            # Calcular niveles de take profit escalonado
+            tp_levels = self.scaled_tp_manager.calculate_tp_levels(
+                entry_price=entry_price,
+                stop_loss=stop_loss,
+                atr=atr,
+                position_size=position_size,
+                signal_direction=signal_direction,
+                custom_levels=custom_config.get('levels') if custom_config else None,
+                custom_distribution=custom_config.get('distribution') if custom_config else None
+            )
+            
+            # Generar resumen
+            summary = self.scaled_tp_manager.get_summary(tp_levels, position_size, entry_price)
+            
+            # Calcular métricas adicionales
+            total_tp_distance = abs(tp_levels[-1].price - entry_price) if tp_levels else 0
+            avg_tp_distance = np.mean([abs(level.price - entry_price) for level in tp_levels]) if tp_levels else 0
+            
+            result = {
+                'tp_levels': tp_levels,
+                'summary': summary,
+                'total_tp_distance': total_tp_distance,
+                'avg_tp_distance': avg_tp_distance,
+                'risk_reward_ratios': [
+                    abs(level.price - entry_price) / abs(stop_loss - entry_price) 
+                    for level in tp_levels
+                ],
+                'symbol': symbol,
+                'entry_price': entry_price,
+                'stop_loss': stop_loss,
+                'direction': direction
+            }
+            
+            self.logger.info(f"✅ TP escalonado calculado: {len(tp_levels)} niveles, RR promedio: {np.mean(result['risk_reward_ratios']):.2f}")
+            
+            return result
+            
+        except Exception as e:
+            self.logger.error(f"❌ Error calculando TP escalonado: {e}")
+            # Fallback a TP único basado en ATR
+            try:
+                if direction.lower() == 'buy':
+                    tp_price = entry_price + (atr * 2.0)
+                else:
+                    tp_price = entry_price - (atr * 2.0)
+                
+                return {
+                    'tp_levels': [TPLevel(level=1, price=tp_price, percentage=1.0)],
+                    'summary': {'total_levels': 1, 'hit_levels': 0, 'pending_levels': 1},
+                    'error': f"Fallback TP único: {e}"
+                }
+            except Exception as fallback_error:
+                self.logger.error(f"❌ Error en fallback TP: {fallback_error}")
+                return {'error': f"Error crítico en TP: {e}"}
+    
     def get_current_metrics(self) -> Dict[str, float]:
         """Obtiene las métricas actuales para el cálculo de Kelly"""
         if len(self.trade_history) < 10:  # Mínimo 10 trades
@@ -532,6 +620,65 @@ def apply_risk_management(signal: Dict[str, Any],
     signal['max_risk_percent'] = risk_percent
     signal['risk_amount'] = risk_amount
     signal['risk_metrics'] = risk_metrics
+    
+    # 🎯 CALCULAR TAKE PROFIT ESCALONADO
+    try:
+        # Obtener ATR de la señal o usar valor por defecto
+        atr = signal.get('atr', 0.0)
+        if atr <= 0:
+            # Valor por defecto conservador si no hay ATR
+            atr = entry_price * 0.01  # 1% del precio de entrada
+            logger.warning(f"⚠️ ATR no disponible, usando valor por defecto: {atr:.5f}")
+        
+        # Configuración personalizada para TP escalonado
+        tp_config = config.get('scaled_tp_config', {
+            'levels': 3,
+            'distribution': [0.3, 0.4, 0.3],  # 30%, 40%, 30%
+            'atr_multiplier': [1.5, 2.0, 2.5]   # Multiplicadores crecientes
+        })
+        
+        # Calcular take profit escalonado
+        scaled_tp_result = rm.calculate_scaled_take_profit(
+            entry_price=entry_price,
+            stop_loss=stop_loss_price,
+            atr=atr,
+            position_size=position_size,
+            direction=direction,
+            symbol=symbol,
+            custom_config=tp_config
+        )
+        
+        if 'error' not in scaled_tp_result:
+            # Añadir resultados a la señal
+            signal['scaled_take_profit'] = scaled_tp_result
+            signal['take_profit_levels'] = scaled_tp_result['tp_levels']
+            signal['tp_summary'] = scaled_tp_result['summary']
+            
+            # También incluir el primer TP como referencia principal
+            if scaled_tp_result['tp_levels']:
+                signal['take_profit'] = scaled_tp_result['tp_levels'][0].price
+            
+            logger.info(f"🎯 TP Escalonado calculado: {len(scaled_tp_result['tp_levels'])} niveles")
+            logger.info(f"📊 Resumen TP: {scaled_tp_result['summary']['percentage_closed']:.1f}% cerrado en {scaled_tp_result['summary']['hit_levels']}/{scaled_tp_result['summary']['total_levels']} niveles")
+        else:
+            logger.warning(f"⚠️ Error en TP escalonado: {scaled_tp_result['error']}")
+            # Fallback a TP único
+            if direction.lower() == 'buy':
+                signal['take_profit'] = entry_price + (atr * 2.0)
+            else:
+                signal['take_profit'] = entry_price - (atr * 2.0)
+            
+    except Exception as e:
+        logger.error(f"❌ Error calculando TP escalonado: {e}")
+        # Fallback a TP único basado en ATR
+        try:
+            atr_fallback = signal.get('atr', entry_price * 0.01)
+            if direction.lower() == 'buy':
+                signal['take_profit'] = entry_price + (atr_fallback * 2.0)
+            else:
+                signal['take_profit'] = entry_price - (atr_fallback * 2.0)
+        except Exception as fallback_error:
+            logger.error(f"❌ Error en fallback TP: {fallback_error}")
     
     logger.info(f"✅ Gestión de riesgo aplicada: size={position_size}, riesgo={risk_amount:.2f} ({risk_percent}%)")
     

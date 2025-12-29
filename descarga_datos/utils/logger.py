@@ -92,9 +92,10 @@ def setup_logging(log_level: str = "INFO", log_file: str = None) -> None:
         log_file: Ruta del archivo de log
     """
     # Crear directorio de logs si no existe
-    log_dir = os.path.dirname(log_file)
-    if log_dir and not os.path.exists(log_dir):
-        os.makedirs(log_dir)
+    if log_file:
+        log_dir = os.path.dirname(log_file)
+        if log_dir and not os.path.exists(log_dir):
+            os.makedirs(log_dir)
 
     # Configurar el nivel de logging
     level = getattr(logging, log_level.upper(), logging.INFO)

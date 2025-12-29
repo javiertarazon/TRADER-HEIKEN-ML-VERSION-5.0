@@ -51,6 +51,7 @@ except ImportError as e:
 
 from config.config import NormalizationConfig
 from utils.storage import save_to_csv, DataStorage
+from indicators.candlestick_patterns import CandlestickPatterns
 
 
 @dataclass
@@ -330,8 +331,8 @@ class TechnicalIndicators:
             # Calculate directional indicators using EMA for smoother results
             period = 14  # Período estándar para ADX
             atr = true_range.ewm(span=period, adjust=False).mean()
-            plus_di = 100 * (pd.Series(plus_dm).ewm(span=period, adjust=False).mean() / atr)
-            minus_di = 100 * (pd.Series(minus_dm).ewm(span=period, adjust=False).mean() / atr)
+            plus_di = 100 * (pd.Series(plus_dm, index=df.index).ewm(span=period, adjust=False).mean() / atr)
+            minus_di = 100 * (pd.Series(minus_dm, index=df.index).ewm(span=period, adjust=False).mean() / atr)
 
             # Calculate ADX
             dx = 100 * np.abs((plus_di - minus_di) / ((plus_di + minus_di) + 1e-9))
@@ -575,6 +576,14 @@ class TechnicalIndicators:
             # SAR - Calculado y normalizado de forma especial
             sar_values = self.calculate_sar(df)
             result_df['sar'] = self.normalize_sar(sar_values, df)
+            
+            # Patrones de Velas Japonesas
+            try:
+                patterns_df = CandlestickPatterns.detect_all_patterns(df)
+                for col in patterns_df.columns:
+                    result_df[col] = patterns_df[col]
+            except Exception as e:
+                self.logger.warning(f"Error detectando patrones de velas: {e}")
             
             # MACD, RSI y otros indicadores adicionales requeridos por ML
             if TALIB_AVAILABLE:

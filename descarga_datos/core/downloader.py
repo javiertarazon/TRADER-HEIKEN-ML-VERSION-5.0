@@ -327,14 +327,6 @@ class AdvancedDataDownloader:
         start_ts_int = int(start_ts_dt.timestamp())
         end_ts_int = int(end_ts_dt.timestamp())
         for symbol in symbols:
-            # Para timeframe 1h y 4h, primero intentar cargar desde CSV sintético
-            if timeframe in ['1h', '4h']:
-                csv_df = await self.get_data_from_csv(symbol, timeframe, start_date, end_date)
-                if csv_df is not None and not csv_df.empty:
-                    self.logger.info(f"📄 CSV HIT {symbol}: {len(csv_df)} velas sintéticas de {timeframe}")
-                    symbol_data[symbol] = csv_df
-                    continue
-
             # Primero evaluar metadata para decidir si se puede saltar descarga
             if self._metadata_covers_range(symbol, timeframe, start_ts_int, end_ts_int):
                 cached_df = await self.get_data_from_db(symbol, timeframe, start_date, end_date)
@@ -551,28 +543,34 @@ class AdvancedDataDownloader:
                     self.logger.warning(f"⚠️ {symbol}: Todos los intentos en {primary_source} fallaron")
         
         # ========== FALLBACK AUTOMÁTICO ==========
-        self.logger.info(f"🔄 {symbol}: Intentando fallback a {fallback_source}")
-        
-        try:
-            if fallback_source == 'ccxt':
-                # Convertir símbolo de MT5 a CCXT si es necesario
-                ccxt_symbol = self._convert_to_ccxt_format(symbol)
-                self.logger.info(f"🔄 Convertido para CCXT: {symbol} → {ccxt_symbol}")
-                df = await self._download_crypto_symbol(ccxt_symbol, timeframe, start_date, end_date)
-            else:
-                # Convertir símbolo de CCXT a MT5 si es necesario  
-                mt5_symbol = self._convert_to_mt5_format(symbol)
-                self.logger.info(f"🔄 Convertido para MT5: {symbol} → {mt5_symbol}")
-                df = self._download_stock_symbol(mt5_symbol, timeframe, start_date, end_date)
+        for fallback_source in fallback_sources:
+            if fallback_source == primary_source:
+                continue
+                
+            self.logger.info(f"🔄 {symbol}: Intentando fallback a {fallback_source}")
             
-            if df is not None and len(df) > 0:
-                self.logger.info(f"✅ {symbol}: Fallback exitoso desde {fallback_source} ({len(df)} velas)")
-                return df
-            else:
-                self.logger.warning(f"⚠️ {symbol}: Fallback retornó vacío")
-        
-        except Exception as e:
-            self.logger.error(f"❌ {symbol}: Fallback falló: {e}")
+            try:
+                if fallback_source == 'ccxt':
+                    # Convertir símbolo de MT5 a CCXT si es necesario
+                    ccxt_symbol = self._convert_to_ccxt_format(symbol)
+                    self.logger.info(f"🔄 Convertido para CCXT: {symbol} → {ccxt_symbol}")
+                    df = await self._download_crypto_symbol(ccxt_symbol, timeframe, start_date, end_date)
+                elif fallback_source == 'mt5':
+                    # Convertir símbolo de CCXT a MT5 si es necesario  
+                    mt5_symbol = self._convert_to_mt5_format(symbol)
+                    self.logger.info(f"🔄 Convertido para MT5: {symbol} → {mt5_symbol}")
+                    df = self._download_stock_symbol(mt5_symbol, timeframe, start_date, end_date)
+                else:
+                    df = None
+                
+                if df is not None and len(df) > 0:
+                    self.logger.info(f"✅ {symbol}: Fallback exitoso desde {fallback_source} ({len(df)} velas)")
+                    return df
+                else:
+                    self.logger.warning(f"⚠️ {symbol}: Fallback a {fallback_source} retornó vacío")
+            
+            except Exception as e:
+                self.logger.error(f"❌ {symbol}: Fallback a {fallback_source} falló: {e}")
         
         # ========== ÚLTIMO FALLBACK: YAHOO FINANCE ==========
         self.logger.info(f"📈 {symbol}: Intentando último fallback con Yahoo Finance")
@@ -588,7 +586,7 @@ class AdvancedDataDownloader:
             self.logger.error(f"❌ {symbol}: Yahoo Finance falló: {e}")
         
         # ========== FALLO TOTAL ==========
-        self.logger.error(f"❌ {symbol}: Todas las fuentes fallaron (primario={primary_source}, fallback={fallback_source}, yahoo_finance)")
+        self.logger.error(f"❌ {symbol}: Todas las fuentes fallaron (primario={primary_source}, fallbacks={fallback_sources}, yahoo_finance)")
         return None
     
     def _convert_to_ccxt_format(self, symbol: str) -> str:

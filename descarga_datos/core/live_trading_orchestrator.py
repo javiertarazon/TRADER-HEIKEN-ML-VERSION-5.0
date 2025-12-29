@@ -238,12 +238,12 @@ class LiveTradingOrchestrator:
                 default_symbols = self.config.backtesting.symbols
                 default_timeframes = [self.config.backtesting.timeframe] if hasattr(self.config.backtesting, 'timeframe') else ["15m"]
             else:
-                # Fallback para Volatility 75 Index de Deriv
+                # Fallback para símbolos con modelos disponibles
                 default_symbols = ["Volatility 75 Index"]
                 default_timeframes = ["15m"]
         except:
-            # Fallback final
-            default_symbols = ["Volatility 75 Index"]
+            # Fallback final - símbolo con modelos disponibles
+            default_symbols = ["EURUSD"]
             default_timeframes = ["15m"]
         
         # Parámetros por defecto

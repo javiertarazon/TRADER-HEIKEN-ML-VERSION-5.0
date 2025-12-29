@@ -224,6 +224,12 @@ class Config:
     reports: ReportsConfig = field(default_factory=ReportsConfig)
     ml_training: MLTrainingConfig = field(default_factory=MLTrainingConfig)
     live_trading: LiveTradingConfig = field(default_factory=LiveTradingConfig)
+    # Acceso rápido a símbolos y timeframe desde raíz
+    symbols: List[str] = field(default_factory=list)
+    timeframe: str = "1h"
+    # Fechas de inicio y fin para backtest/optimización
+    start_date: str = "2024-01-01"
+    end_date: str = "2024-12-31"
 
 
 def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
@@ -333,8 +339,26 @@ def load_config_from_yaml(config_path: Optional[str] = None) -> Config:
             symbols_data = yaml_data["symbols"]
             if isinstance(symbols_data, list):
                 config.backtesting.symbols = symbols_data
+                config.symbols = symbols_data  # ✅ Agregar a nivel raíz
             else:
                 config.backtesting.symbols = [symbols_data]
+                config.symbols = [symbols_data]
+
+        # Cargar configuración de timeframe
+        if "timeframe" in yaml_data:
+            config.timeframe = yaml_data["timeframe"]  # ✅ Agregar a nivel raíz
+            config.backtesting.timeframe = yaml_data["timeframe"]
+
+        # Cargar fechas de inicio y fin
+        if "start_date" in yaml_data:
+            config.start_date = yaml_data["start_date"]
+        elif hasattr(config.backtesting, 'start_date'):
+            config.start_date = config.backtesting.start_date
+            
+        if "end_date" in yaml_data:
+            config.end_date = yaml_data["end_date"]
+        elif hasattr(config.backtesting, 'end_date'):
+            config.end_date = config.backtesting.end_date
 
         # Cargar configuración de indicadores
         if "indicators" in yaml_data:

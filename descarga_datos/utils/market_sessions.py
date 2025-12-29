@@ -39,15 +39,51 @@ def get_asset_class(symbol: str) -> str:
     return asset_class
 
 
+def normalize_timeframe(timeframe: str) -> str:
+    """
+    Normaliza timeframe a formato estándar (minúscula: 15m, 1h, 4h, 1d).
+    Soporta formatos MT5 (M15, H1, H4, D1) y estándar (15m, 1h, 4h, 1d).
+    """
+    if not timeframe:
+        return '15m'
+    
+    tf = timeframe.upper().strip()
+    
+    # Mapeo MT5 -> estándar
+    mt5_mapping = {
+        'M1': '1m', 'M5': '5m', 'M15': '15m', 'M30': '30m',
+        'H1': '1h', 'H4': '4h', 
+        'D1': '1d', 'W1': '1w', 'MN1': '1M'
+    }
+    
+    if tf in mt5_mapping:
+        return mt5_mapping[tf]
+    
+    # Si ya está en formato estándar (minúscula)
+    if timeframe[-1] in ['m', 'h', 'd', 'w', 'M']:
+        return timeframe
+    
+    # Fallback
+    return timeframe.lower()
+
+
 def timeframe_to_seconds(timeframe: str) -> int:
-    unit = timeframe[-1]
-    value = int(timeframe[:-1])
+    """Convierte timeframe a segundos. Soporta formatos MT5 (M15) y estándar (15m)."""
+    # Normalizar primero
+    tf = normalize_timeframe(timeframe)
+    
+    unit = tf[-1]
+    value = int(tf[:-1])
     if unit == 'm':
         return value * 60
     if unit == 'h':
         return value * 3600
     if unit == 'd':
         return value * 86400
+    if unit == 'w':
+        return value * 86400 * 7
+    if unit == 'M':
+        return value * 86400 * 30
     raise ValueError(f"Timeframe no soportado: {timeframe}")
 
 

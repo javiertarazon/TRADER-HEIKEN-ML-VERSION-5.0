@@ -22,7 +22,7 @@ FASE 4 (v4.11): Integración de ONNX Model para 20x speedup en predicciones ML.
 import pandas as pd
 import numpy as np
 from typing import Dict, List, Optional, Tuple
-import talib
+from utils.talib_wrapper import TalibWrapper as talib
 from datetime import datetime, timedelta
 import os
 import pickle
@@ -38,6 +38,8 @@ import warnings
 warnings.filterwarnings('ignore')
 
 from models.model_manager import ModelManager
+from risk_management.scaled_take_profit import ScaledTakeProfitManager, TPLevel
+from mt5.mt5_connection import MT5Connection
 
 # FASE 4: Intentar importar ONNX Model Predictor (v4.11)
 try:
@@ -68,8 +70,15 @@ class MLModelManager:
         self.onnx_predictor = None
         if ONNX_AVAILABLE:
             try:
-                self.onnx_predictor = create_predictor(use_mock=True)
-                print("✅ FASE 4: ONNX Model Predictor inicializado (20x speedup)")
+                # Intentar buscar un modelo ONNX para este símbolo si existe
+                model_path = os.path.join(self.model_dir, "model.onnx")
+                if os.path.exists(model_path):
+                    self.onnx_predictor = create_predictor(model_path)
+                    print("✅ FASE 4: ONNX Model Predictor inicializado (20x speedup)")
+                else:
+                    # No usar mock si el usuario prefiere datos reales, 
+                    # simplemente dejar en None para usar sklearn
+                    self.onnx_predictor = None
             except Exception as e:
                 print(f"⚠️ No se pudo inicializar ONNX predictor: {e}")
                 self.onnx_predictor = None
@@ -512,16 +521,16 @@ class UltraDetailedHeikinAshiMLStrategy:
                         'symbol': symbol,
                         'timeframe': timeframe,
                         'ml_threshold': 0.58,
-                        'ml_threshold_min': 0.4,
+                        'ml_threshold_min': 0.25,
                         'ml_threshold_max': 0.75,
-                        'stoch_overbought': 85,
-                        'stoch_oversold': 35,
-                        'cci_threshold': 170,
-                        'volume_ratio_min': 0.3,
-                        'liquidity_score_min': 5,
+                        'stoch_overbought': 90,
+                        'stoch_oversold': 15,
+                        'cci_threshold': 100,
+                        'volume_ratio_min': 0.05,
+                        'liquidity_score_min': 1,
                         'max_drawdown': 0.12,
                         'max_portfolio_heat': 0.18,
-                        'max_concurrent_trades': 4,
+                        'max_concurrent_trades': 10,
                         'kelly_fraction': 0.35
                     }
             else:
@@ -529,28 +538,51 @@ class UltraDetailedHeikinAshiMLStrategy:
                 self.config = config
 
             # Extraer parámetros con valores por defecto
-            self.symbol = self.config.get('symbol', 'BTC/USDT')
-            self.timeframe = self.config.get('timeframe', '4h')
+            # Para diccionarios usar .get(), para objetos usar getattr
+            if isinstance(self.config, dict):
+                self.symbol = self.config.get('symbol', 'BTC/USDT')
+                self.timeframe = self.config.get('timeframe', '4h')
+                
+                # Parámetros optimizados desde configuración centralizada
+                # Para FOREX/EURUSD M15: umbrales más bajos que crypto
+                self.ml_threshold = self.config.get('ml_threshold', 0.45)
+                self.ml_threshold_min = self.config.get('ml_threshold_min', 0.25)
+                self.ml_threshold_max = self.config.get('ml_threshold_max', 0.85)
+                self.stoch_overbought = self.config.get('stoch_overbought', 90)
+                self.stoch_oversold = self.config.get('stoch_oversold', 15)
+                self.cci_threshold = self.config.get('cci_threshold', 100)
+                self.volume_ratio_min = self.config.get('volume_ratio_min', 0.05)
+                self.liquidity_score_min = self.config.get('liquidity_score_min', 1)
+                
+                # Gestión de riesgo
+                self.max_drawdown = self.config.get('max_drawdown', 0.05)
+                self.max_portfolio_heat = self.config.get('max_portfolio_heat', 0.06)
+                self.max_concurrent_trades = self.config.get('max_concurrent_trades', 10)
+                self.kelly_fraction = self.config.get('kelly_fraction', 0.3)
+            else:
+                self.symbol = getattr(self.config, 'symbol', 'BTC/USDT')
+                self.timeframe = getattr(self.config, 'timeframe', '4h')
 
-            # Parámetros optimizados desde configuración centralizada
-            self.ml_threshold = self.config.get('ml_threshold', 0.58)  # Balance entre selectividad y oportunidades (rango óptimo: 0.4-0.75)
-            self.ml_threshold_min = self.config.get('ml_threshold_min', 0.3)  # TEMPORAL: Bajado a 0.3 para testing
-            self.ml_threshold_max = self.config.get('ml_threshold_max', 0.75)  # Máximo rango de confiabilidad ML
-            self.stoch_overbought = self.config.get('stoch_overbought', 85)
-            self.stoch_oversold = self.config.get('stoch_oversold', 35)
-            self.cci_threshold = self.config.get('cci_threshold', 170)
-            self.volume_ratio_min = self.config.get('volume_ratio_min', 0.3)
-            self.liquidity_score_min = self.config.get('liquidity_score_min', 5)
-
-            # Cargar parámetros específicos del símbolo desde configuración centralizada
-            self._load_symbol_specific_params(config)
-
-            # Gestión de riesgo avanzada OPTIMIZADA
-            self.max_drawdown = self.config.get('max_drawdown', 0.05)
-            self.max_portfolio_heat = self.config.get('max_portfolio_heat', 0.06)  # Aumentado a 6%
-            self.max_concurrent_trades = self.config.get('max_concurrent_trades', 3)  # Más oportunidades
-            self.kelly_fraction = self.config.get('kelly_fraction', 0.3)  # Más conservador
-            self.trailing_stop_pct = 0.65  # TRAILING STOP AJUSTADO A 65% PARA MAYOR CONSERVACIÓN DE GANANCIAS
+                # Parámetros optimizados desde configuración centralizada
+                # Para FOREX/EURUSD M15: umbrales más bajos que crypto
+                self.ml_threshold = getattr(self.config, 'ml_threshold', 0.45)
+                self.ml_threshold_min = getattr(self.config, 'ml_threshold_min', 0.25)
+                self.ml_threshold_max = getattr(self.config, 'ml_threshold_max', 0.85)
+                self.stoch_overbought = getattr(self.config, 'stoch_overbought', 90)
+                self.stoch_oversold = getattr(self.config, 'stoch_oversold', 15)
+                self.cci_threshold = getattr(self.config, 'cci_threshold', 100)
+                self.volume_ratio_min = getattr(self.config, 'volume_ratio_min', 0.05)
+                self.liquidity_score_min = getattr(self.config, 'liquidity_score_min', 1)
+                
+                # Gestión de riesgo
+                self.max_drawdown = getattr(self.config, 'max_drawdown', 0.05)
+                self.max_portfolio_heat = getattr(self.config, 'max_portfolio_heat', 0.06)
+                self.max_concurrent_trades = getattr(self.config, 'max_concurrent_trades', 10)
+                self.kelly_fraction = getattr(self.config, 'kelly_fraction', 0.3)
+            
+            # Log de parámetros para verificación
+            self.logger.info(f"Params config: ml_threshold_min={self.ml_threshold_min}, ml_threshold_max={self.ml_threshold_max}, max_concurrent={self.max_concurrent_trades}")
+            self.trailing_stop_pct = 0.75  # TRAILING STOP AJUSTADO A 75% (petición: más trailing para capturar ganancias)
 
             # Estado interno
             self.active_trades = []
@@ -560,6 +592,24 @@ class UltraDetailedHeikinAshiMLStrategy:
 
             # Inicializar gestor de modelos ML
             self.ml_manager = MLModelManager(config=self.config)
+            
+            # Inicializar gestor de take profit escalonado
+            scaled_tp_config = getattr(self.config, 'scaled_take_profit', {
+                'levels': 3,
+                'distribution': [0.3, 0.4, 0.3],  # 30%, 40%, 30%
+                'min_risk_reward': 1.0,  # BAJADO para FOREX M15
+                'atr_multiplier': [0.5, 0.75, 1.0],  # BAJADO para TPs más cercanos en FOREX M15
+                'use_trailing_stop': True,
+                'trailing_atr_multiplier': 0.5
+            })
+            self.scaled_tp_manager = ScaledTakeProfitManager(scaled_tp_config)
+            
+            # Modo backtest: desactivar sincronización MT5 para evitar errores no críticos
+            self._backtest_mode = False
+            
+            # Inicializar conexión MT5 para sincronización de trailing stops
+            self.mt5_connection = MT5Connection(config=self.config)
+            self.mt5_connected = False
 
         except Exception as e:
             self.logger.error(f"Error en init de UltraDetailedHeikinAshiMLStrategy: {e}", exc_info=True)
@@ -582,8 +632,8 @@ class UltraDetailedHeikinAshiMLStrategy:
             'take_profit_pct': 0.19,
             'rsi_overbought': 70,
             'rsi_oversold': 30,
-            'stoch_overbought': 85,
-            'stoch_oversold': 35,
+            'stoch_overbought': 90,
+            'stoch_oversold': 15,
             'atr_period': 14,
             'atr_volatility_threshold': 2.0,
             'ema_trend_period': 50,
@@ -707,10 +757,137 @@ class UltraDetailedHeikinAshiMLStrategy:
         # PRIORIDAD: 1) Config directa, 2) Parámetros específicos del símbolo, 3) Valores por defecto universales (BASE)
         for param_name, default_value in default_params.items():
             # Primero intentar desde config directa, luego parámetros específicos del símbolo, luego default
-            value = self.config.get(param_name, symbol_params.get(param_name, default_value))
+            value = getattr(self.config, param_name, symbol_params.get(param_name, default_value))
             setattr(self, param_name, value)
 
         print(f"[PARAMS] Parametros BASE cargados para {current_symbol}: atr_period={self.atr_period}, stop_loss_atr={self.stop_loss_atr_multiplier}, take_profit_atr={self.take_profit_atr_multiplier}")
+
+    def _connect_mt5(self) -> bool:
+        """
+        Conectar con MT5 para sincronización de trailing stops
+        
+        Returns:
+            bool: True si la conexión fue exitosa, False en caso contrario
+        """
+        try:
+            if not self.mt5_connected:
+                self.logger.info("Conectando con MT5 para sincronización de trailing stops...")
+                self.mt5_connected = self.mt5_connection.connect()
+                if self.mt5_connected:
+                    self.logger.info("Conexión MT5 establecida exitosamente")
+                else:
+                    self.logger.error("Falló la conexión con MT5")
+            return self.mt5_connected
+        except Exception as e:
+            self.logger.error(f"Error al conectar con MT5: {e}")
+            return False
+
+    def _sync_trailing_stops_with_mt5(self, trade: Dict) -> bool:
+        """
+        Sincronizar trailing stop con MT5 para un trade activo
+        
+        Args:
+            trade: Diccionario con información del trade
+            
+        Returns:
+            bool: True si la sincronización fue exitosa, False en caso contrario
+        """
+        # En modo backtest, no sincronizar con MT5 (evita errores no críticos)
+        if getattr(self, '_backtest_mode', False):
+            return True
+            
+        try:
+            if not self._connect_mt5():
+                return False
+                
+            # Obtener información del trade desde MT5
+            symbol = trade.get('symbol', '')
+            if not symbol:
+                return False
+                
+            # Obtener posiciones abiertas en MT5
+            positions = self.mt5_connection.get_positions()
+            if not positions:
+                return False
+                
+            # Buscar la posición correspondiente al trade
+            for position in positions:
+                if position.get('symbol') == symbol:
+                    # Actualizar el trailing stop en MT5 si es necesario
+                    current_price = position.get('price_current', 0)
+                    stop_loss = position.get('sl', 0)
+                    
+                    # Calcular nuevo trailing stop basado en la estrategia
+                    if 'trailing_stop_price' in trade:
+                        new_sl = trade['trailing_stop_price']
+                        
+                        # Solo actualizar si el nuevo SL es mejor que el actual
+                        if (trade['direction'] == 'buy' and new_sl > stop_loss) or \
+                           (trade['direction'] == 'sell' and new_sl < stop_loss):
+                            
+                            # Actualizar el stop loss en MT5
+                            result = self.mt5_connection.modify_position_sl_tp(
+                                ticket=position.get('ticket', 0),
+                                sl=new_sl
+                            )
+                            
+                            if result:
+                                self.logger.info(f"Trailing stop sincronizado en MT5 para {symbol}: SL={new_sl:.5f}")
+                                return True
+                            else:
+                                self.logger.error(f"Error al sincronizar trailing stop en MT5 para {symbol}")
+                                return False
+            
+            return False
+            
+        except Exception as e:
+            self.logger.error(f"Error al sincronizar trailing stops con MT5: {e}")
+            return False
+
+    def _update_trade_with_mt5_data(self, trade: Dict) -> Dict:
+        """
+        Actualizar información del trade con datos de MT5
+        
+        Args:
+            trade: Diccionario con información del trade
+            
+        Returns:
+            Dict: Trade actualizado con datos de MT5
+        """
+        # En modo backtest, no actualizar con datos MT5 (evita errores no críticos)
+        if getattr(self, '_backtest_mode', False):
+            return trade
+            
+        try:
+            if not self._connect_mt5():
+                return trade
+                
+            symbol = trade.get('symbol', '')
+            if not symbol:
+                return trade
+                
+            # Obtener información actual del mercado
+            symbol_info = self.mt5_connection.get_symbol_info(symbol)
+            if symbol_info:
+                trade['current_price'] = symbol_info.get('bid', 0)
+                trade['spread'] = symbol_info.get('spread', 0)
+                
+            # Obtener posiciones abiertas
+            positions = self.mt5_connection.get_positions()
+            if positions:
+                for position in positions:
+                    if position.get('symbol') == symbol:
+                        trade['mt5_position'] = position
+                        trade['mt5_ticket'] = position.get('ticket', 0)
+                        trade['mt5_volume'] = position.get('volume', 0)
+                        trade['mt5_profit'] = position.get('profit', 0)
+                        break
+                        
+            return trade
+            
+        except Exception as e:
+            self.logger.error(f"Error al actualizar trade con datos MT5: {e}")
+            return trade
 
     def run(self, data: pd.DataFrame, symbol: str, timeframe: str = '4h') -> Dict:
         """
@@ -726,11 +903,15 @@ class UltraDetailedHeikinAshiMLStrategy:
             Dict con resultados de backtesting usando ML real
         """
         try:
+            # ACTIVAR MODO BACKTEST para evitar errores MT5 no críticos
+            self._backtest_mode = True
+            
             print(f"[START] Iniciando UltraDetailedHeikinAshiStrategy REAL ML para {symbol}")
             print(f"[DEBUG] Método run() llamado con {len(data)} filas")
 
             # MODO SEGURO: Verificar si está activado para evitar problemas Python 3.13
-            safe_mode = self.config.get('ml_training', {}).get('safe_mode', False)
+            ml_training_config = getattr(self.config, 'ml_training', {})
+            safe_mode = ml_training_config.get('safe_mode', False)
             if safe_mode:
                 print("  MODO SEGURO ACTIVADO - Usando solo indicadores técnicos (sin ML)")
                 raise ValueError(" MODO SEGURO NO PERMITIDO: El sistema debe usar SIEMPRE la red neuronal ML entrenada. Active safe_mode=false en config.yaml")
@@ -880,7 +1061,8 @@ class UltraDetailedHeikinAshiMLStrategy:
                 self._load_symbol_specific_params(self.config, live_symbol=symbol)
 
             # MODO SEGURO: Verificar si está activado
-            safe_mode = self.config.get('ml_training', {}).get('safe_mode', False)
+            ml_training_config = getattr(self.config, 'ml_training', {})
+            safe_mode = ml_training_config.get('safe_mode', False)
             if safe_mode:
                 print(" MODO SEGURO LIVE ACTIVADO")
                 raise ValueError(" MODO SEGURO NO PERMITIDO EN LIVE: El sistema debe usar SIEMPRE la red neuronal ML entrenada. Active safe_mode=false en config.yaml")
@@ -1019,16 +1201,21 @@ class UltraDetailedHeikinAshiMLStrategy:
         atr_multiplier = 1.5  # 1.5 ATR para stop loss (mismo que backtesting)
         stop_distance = atr * atr_multiplier
 
-        # TAKE PROFIT REAL: Risk/Reward ratio mínimo
-        take_profit_distance = stop_distance * min_rr_ratio
-
-        # Calcular stop loss y take profit prices
+        # Calcular stop loss price
         if signal > 0:  # BUY
             stop_loss_price = entry_price - stop_distance
-            take_profit_price = entry_price + take_profit_distance
         else:  # SELL
             stop_loss_price = entry_price + stop_distance
-            take_profit_price = entry_price - take_profit_distance
+
+        # TAKE PROFIT ESCALONADO: Usar el gestor de TP escalonado
+        signal_direction = 1 if signal > 0 else -1
+        tp_levels = self.scaled_tp_manager.calculate_tp_levels(
+            entry_price=entry_price,
+            stop_loss=stop_loss_price,
+            atr=atr,
+            position_size=1.0,  # Tamaño normalizado (se ajustará en ejecución)
+            signal_direction=signal_direction
+        )
 
         # POSITION SIZE REAL: Calculado por order executor usando risk_per_trade
         # (igual que backtesting pero delegamos al order executor)
@@ -1041,16 +1228,23 @@ class UltraDetailedHeikinAshiMLStrategy:
                 'current_signal': signal_type,
                 'entry_price': entry_price,
                 'stop_loss_price': stop_loss_price,
-                'take_profit_price': take_profit_price,
+                'take_profit_levels': [
+                    {
+                        'level': tp_level.level,
+                        'price': tp_level.price,
+                        'percentage': tp_level.percentage,
+                        'status': tp_level.status.value
+                    } for tp_level in tp_levels
+                ],
                 'trailing_stop_pct': self.trailing_stop_pct,
                 'risk_per_trade': risk_per_trade,
                 'ml_confidence': ml_conf,
                 'atr': atr,
                 'timestamp': current_time,
                 'stop_distance': stop_distance,
-                'take_profit_distance': take_profit_distance,
                 'atr_multiplier': atr_multiplier,
-                'min_rr_ratio': min_rr_ratio
+                'min_rr_ratio': min_rr_ratio,
+                'scaled_take_profit_enabled': True
             },
             'symbol': symbol,
             'strategy_name': 'UltraDetailedHeikinAshiMLStrategy',
@@ -1062,10 +1256,10 @@ class UltraDetailedHeikinAshiMLStrategy:
         Generar señal para un índice específico usando lógica simplificada para asegurar señales
         Retorna: 1 (BUY), -1 (SELL), 0 (NO_SIGNAL)
         """
-        # DEBUG: Mostrar valores clave
+        # DEBUG: Mostrar valores clave (DESACTIVADO para optimización)
         current_row = data.iloc[i]
         ml_conf = ml_confidence_all.iloc[i]
-        print(f"[DEBUG SIGNAL] Index {i}: ML={ml_conf:.3f}, RSI={current_row.get('rsi', 'N/A')}, Volume={current_row.get('volume', 'N/A')}, HA_Close={current_row.get('ha_close', 'N/A')}, HA_Open={current_row.get('ha_open', 'N/A')}, ATR={current_row.get('atr', 'N/A')}")
+        # print(f"[DEBUG SIGNAL] Index {i}: ML={ml_conf:.3f}, RSI={current_row.get('rsi', 'N/A')}, Volume={current_row.get('volume', 'N/A')}, HA_Close={current_row.get('ha_close', 'N/A')}, HA_Open={current_row.get('ha_open', 'N/A')}, ATR={current_row.get('atr', 'N/A')}")
 
         # Obtener datos de la vela actual
         current_row = data.iloc[i]
@@ -1089,48 +1283,47 @@ class UltraDetailedHeikinAshiMLStrategy:
         trend_bullish = ha_close > ha_open
         trend_bearish = ha_close < ha_open
 
-        # 2. MOMENTUM FILTER: RSI - MENOS restrictivo
+        # 2. MOMENTUM FILTER: RSI - MUY PERMISIVO para FOREX M15
         rsi = current_row.get('rsi', 50)
-        rsi_ok_buy = rsi < 70  # Permitir RSI hasta 70 para compras
-        # Para SELL: Permitir cuando RSI está bajo (sobreventa) = más oportunidades
-        rsi_ok_sell = rsi < 60  # Cambiar umbral a 60 para permitir ventas en sobreventa (RSI 28-29)
+        rsi_ok_buy = rsi < 85  # Permitir RSI hasta 85 para compras (más permisivo)
+        rsi_ok_sell = rsi > 15  # Permitir RSI > 15 para ventas (más permisivo)
 
-        # 3. VOLATILITY FILTER: ATR no demasiado alto - MENOS restrictivo
-        atr = current_row.get('atr', 0)
-        if pd.isna(atr) or atr == 0:
-            return 0
+        # 3. VOLATILITY FILTER: ATR - DESACTIVADO para más señales
+        # atr = current_row.get('atr', 0)
+        # if pd.isna(atr) or atr == 0:
+        #     return 0
 
-        # Normalizar ATR por precio - MENOS restrictivo para live trading
-        atr_ratio = atr / current_row['close']
-        if atr_ratio > 0.50:  # SUBIDO de 0.10 a 0.50 para permitir más volatilidad en BTC
-            return 0
+        # Normalizar ATR por precio - DESACTIVADO
+        # atr_ratio = atr / current_row['close']
+        # if atr_ratio > 0.10:  # 10% máximo (FOREX tiene baja volatilidad)
+        #     return 0
 
-        # 4. VOLUME FILTER: Confirmación de volumen - MENOS restrictivo
-        volume = current_row.get('volume', 0)
-        if volume <= 0:
-            return 0
+        # 4. VOLUME FILTER: DESACTIVADO para más señales
+        # volume = current_row.get('volume', 0)
+        # if volume <= 0:
+        #     return 0
 
-        # Comparar con promedio de volumen - MENOS restrictivo
-        recent_volume = data['volume'].iloc[max(0, i-20):i+1]
-        avg_volume = recent_volume.mean()
-        if pd.isna(avg_volume) or avg_volume <= 0:
-            avg_volume = volume * 0.5  # Valor por defecto si no hay promedio válido
-        if volume < avg_volume * 0.3:  # BAJADO de 0.5 a 0.3
-            return 0
+        # Comparar con promedio de volumen - DESACTIVADO
+        # recent_volume = data['volume'].iloc[max(0, i-20):i+1]
+        # avg_volume = recent_volume.mean()
+        # if pd.isna(avg_volume) or avg_volume <= 0:
+        #     avg_volume = volume * 0.5  # Valor por defecto si no hay promedio válido
+        # if volume < avg_volume * 0.01:  # ULTRA BAJO: casi sin filtro de volumen
+        #     return 0
 
         # SEÑALES SIMPLIFICADAS - Solo requieren ML + Trend + RSI básico
 
         # BUY SIGNAL: ML confidence + trend bullish + RSI no sobrecomprado
         if trend_bullish and rsi_ok_buy and ml_conf >= self.ml_threshold_min:
-            print(f"[DEBUG SIGNAL] BUY SIGNAL GENERATED: trend_bullish={trend_bullish}, rsi_ok_buy={rsi_ok_buy}, ml_conf={ml_conf:.3f}")
+            # print(f"[DEBUG SIGNAL] BUY SIGNAL GENERATED: trend_bullish={trend_bullish}, rsi_ok_buy={rsi_ok_buy}, ml_conf={ml_conf:.3f}")
             return 1
 
         # SELL SIGNAL: ML confidence + trend bearish + RSI no sobrevendido
         elif trend_bearish and rsi_ok_sell and ml_conf >= self.ml_threshold_min:
-            print(f"[DEBUG SIGNAL] SELL SIGNAL GENERATED: trend_bearish={trend_bearish}, rsi_ok_sell={rsi_ok_sell}, ml_conf={ml_conf:.3f}")
+            # print(f"[DEBUG SIGNAL] SELL SIGNAL GENERATED: trend_bearish={trend_bearish}, rsi_ok_sell={rsi_ok_sell}, ml_conf={ml_conf:.3f}")
             return -1
 
-        print(f"[DEBUG SIGNAL] NO SIGNAL: trend_bullish={trend_bullish}, trend_bearish={trend_bearish}, rsi_ok_buy={rsi_ok_buy}, rsi_ok_sell={rsi_ok_sell}, ml_conf={ml_conf:.3f}")
+        # print(f"[DEBUG SIGNAL] NO SIGNAL: trend_bullish={trend_bullish}, trend_bearish={trend_bearish}, rsi_ok_buy={rsi_ok_buy}, rsi_ok_sell={rsi_ok_sell}, ml_conf={ml_conf:.3f}")
         return 0
 
     def _generate_signals(self, data: pd.DataFrame, symbol: str, ml_confidence_all: pd.Series) -> pd.Series:
@@ -1319,8 +1512,15 @@ class UltraDetailedHeikinAshiMLStrategy:
                 atr_multiplier = 1.5  # 1.5 ATR para stop loss
                 stop_distance = atr * atr_multiplier
 
-                # TAKE PROFIT REAL: Risk/Reward ratio mínimo
-                take_profit_distance = stop_distance * min_rr_ratio
+                # TAKE PROFIT ESCALONADO: Usar el gestor de TP escalonado
+                signal_direction = 1 if signals.iloc[i] > 0 else -1
+                tp_levels = self.scaled_tp_manager.calculate_tp_levels(
+                    entry_price=entry_price,
+                    stop_loss=entry_price - (signals.iloc[i] * stop_distance),  # Stop loss calculado
+                    atr=atr,
+                    position_size=1.0,  # Tamaño normalizado
+                    signal_direction=signal_direction
+                )
 
                 # POSITION SIZE REAL: Basado en riesgo por trade + Kelly fraction
                 risk_amount = capital * risk_per_trade
@@ -1346,7 +1546,6 @@ class UltraDetailedHeikinAshiMLStrategy:
                 position = signals.iloc[i] * position_size
                 direction = 'long' if signals.iloc[i] > 0 else 'short'
 
-                take_profit_price = entry_price + (signals.iloc[i] * take_profit_distance)
                 stop_loss_price = entry_price - (signals.iloc[i] * stop_distance)
 
                 trade = {
@@ -1355,7 +1554,17 @@ class UltraDetailedHeikinAshiMLStrategy:
                     'position_size': position_size,
                     'direction': direction,
                     'stop_loss': stop_loss_price,
-                    'take_profit': take_profit_price,
+                    'take_profit_levels': [
+                        {
+                            'level': tp_level.level,
+                            'price': tp_level.price,
+                            'percentage': tp_level.percentage,
+                            'status': tp_level.status.value,
+                            'hit_time': None,
+                            'actual_price': None
+                        } for tp_level in tp_levels
+                    ],
+                    'scaled_take_profit_enabled': True,
                     'status': 'open',
                     'symbol': symbol,
                     'ml_confidence': ml_conf,
@@ -1367,6 +1576,19 @@ class UltraDetailedHeikinAshiMLStrategy:
 
             # Gestionar posiciones abiertas con TRAILING STOP CONFIGURABLE
             elif position != 0:
+                # Obtener el trade actual desde active_trades
+                current_trade = None
+                for trade in self.active_trades:
+                    if trade['status'] == 'open':
+                        current_trade = trade
+                        break
+                
+                if current_trade is None:
+                    continue
+                
+                # Actualizar trade con datos de MT5
+                current_trade = self._update_trade_with_mt5_data(current_trade)
+                
                 # TRAILING STOP CONFIGURABLE - Stop loss se mueve al X% del profit alcanzado
                 unrealized_pnl = (current_price - entry_price) * position
                 if unrealized_pnl > 0:  # En ganancia
@@ -1379,13 +1601,19 @@ class UltraDetailedHeikinAshiMLStrategy:
                         # Solo mover stop loss si es mejor que el actual (más alto)
                         if new_stop > stop_loss_price:
                             stop_loss_price = new_stop
+                            current_trade['trailing_stop_price'] = stop_loss_price
                             print(f"Trailing stop {self.trailing_stop_pct:.0%} ajustado: {stop_loss_price:.6f} (profit: {profit_amount:.6f})")
+                            # Sincronizar con MT5
+                            self._sync_trailing_stops_with_mt5(current_trade)
                     else:  # Posición corta
                         new_stop = entry_price - new_stop_distance
                         # Solo mover stop loss si es mejor que el actual (más bajo)
                         if new_stop < stop_loss_price:
                             stop_loss_price = new_stop
+                            current_trade['trailing_stop_price'] = stop_loss_price
                             print(f"Trailing stop {self.trailing_stop_pct:.0%} ajustado: {stop_loss_price:.6f} (profit: {profit_amount:.6f})")
+                            # Sincronizar con MT5
+                            self._sync_trailing_stops_with_mt5(current_trade)
 
                 # [WARNING] CÓDIGO DUPLICADO ELIMINADO [WARNING]
                 # El siguiente bloque estaba completamente repetido y no tenía efecto adicional
@@ -1403,29 +1631,51 @@ class UltraDetailedHeikinAshiMLStrategy:
                 #         print(f"Trailing stop {self.trailing_stop_pct:.0%} ajustado: {stop_loss_price:.6f} (profit: {profit_amount:.6f})")
 
                 # Check condiciones de salida REALES
+                exit_price = None
                 exit_reason = None
 
                 # 1. SEÑAL CONTRARIA (reversión de Heikin Ashi)
                 if signals.iloc[i] == -position:
                     exit_price = current_price
                     exit_reason = 'signal_reversal'
+                
+                # 2. TAKE PROFIT ESCALONADO alcanzado (nueva implementación)
+                elif exit_reason is None and 'take_profit_levels' in current_trade and current_trade['take_profit_levels']:
+                    # Verificar cada nivel de take profit
+                    take_profit_levels = current_trade['take_profit_levels']
+                    for tp_level in take_profit_levels:
+                        if tp_level['status'] == 'pending':
+                            tp_price = tp_level['price']
+                            # Verificar si el nivel fue alcanzado
+                            if (position > 0 and current_price >= tp_price) or (position < 0 and current_price <= tp_price):
+                                tp_level['status'] = 'hit'
+                                tp_level['hit_time'] = current_time.isoformat() if hasattr(current_time, 'isoformat') else str(current_time)
+                                tp_level['actual_price'] = current_price
+                                print(f"Take profit nivel {tp_level['level']} alcanzado: {tp_price:.6f}")
+                    
+                    # Verificar si todos los niveles fueron alcanzados
+                    all_levels_hit = all(tp_level['status'] == 'hit' for tp_level in take_profit_levels)
+                    if all_levels_hit:
+                        exit_price = current_price
+                        exit_reason = 'take_profit_all_levels'
 
-                # 2. TAKE PROFIT alcanzado
-                elif (position > 0 and current_price >= take_profit_price) or (position < 0 and current_price <= take_profit_price):
+                # 2b. TAKE PROFIT TRADICIONAL (fallback para trades antiguos sin escalonado)
+                elif exit_reason is None and ((position > 0 and current_price >= take_profit_price) or (position < 0 and current_price <= take_profit_price)):
                     exit_price = take_profit_price
                     exit_reason = 'take_profit'
 
                 # 3. STOP LOSS alcanzado
-                elif (position > 0 and current_price <= stop_loss_price) or (position < 0 and current_price >= stop_loss_price):
+                elif exit_reason is None and ((position > 0 and current_price <= stop_loss_price) or (position < 0 and current_price >= stop_loss_price)):
                     exit_price = stop_loss_price
                     exit_reason = 'stop_loss'
 
-                # 4. TIME EXIT: Máximo 80 velas (4h * 80 = ~13 días) en posición (evitar stagnation)
-                elif entry_index is not None and (i - entry_index) > 80:
+                # 4. TIME EXIT: Máximo 24 velas (15m * 24 = ~6 horas) para M15 agresivo
+                elif exit_reason is None and (entry_index is not None and (i - entry_index) > 24):
                     exit_price = current_price
                     exit_reason = 'time_exit'
 
-                else:
+                # Verificar si hay condición de salida
+                if exit_price is None or exit_reason is None:
                     continue  # Mantener posición abierta
 
                 # EJECUTAR SALIDA
@@ -1447,6 +1697,21 @@ class UltraDetailedHeikinAshiMLStrategy:
                             'status': 'closed',
                             'exit_reason': exit_reason
                         })
+                        
+                        # Sincronizar cierre con MT5 si está conectado
+                        if self.mt5_connected and 'mt5_ticket' in trade:
+                            try:
+                                # Cerrar posición en MT5
+                                result = self.mt5_connection.close_position(
+                                    ticket=trade['mt5_ticket']
+                                )
+                                if result:
+                                    self.logger.info(f"Posición MT5 cerrada exitosamente: ticket={trade['mt5_ticket']}")
+                                else:
+                                    self.logger.error(f"Error al cerrar posición MT5: ticket={trade['mt5_ticket']}")
+                            except Exception as e:
+                                self.logger.error(f"Excepción al cerrar posición MT5: {e}")
+                        
                         # Agregar trade cerrado a la lista de resultados
                         trades.append(trade.copy())
                         break
@@ -1607,7 +1872,8 @@ class UltraDetailedHeikinAshiMLStrategy:
                 return {'should_close': False}
             
             # Obtener porcentaje de activación del trailing stop desde configuración
-            trailing_activation_pct = self.config.get('live_trading', {}).get('trailing_activation_pct', 0.65)
+            live_trading_config = getattr(self.config, 'live_trading', {})
+            trailing_activation_pct = live_trading_config.get('trailing_activation_pct', 0.65)
             
             # Calcular ganancia actual
             if direction in ['buy', 'BUY']:

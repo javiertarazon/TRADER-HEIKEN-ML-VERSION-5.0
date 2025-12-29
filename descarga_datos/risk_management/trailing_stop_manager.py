@@ -111,6 +111,16 @@ class TrailingStopManager:
             f"TrailingStopManager inicializado (ATR multiplier: {default_atr_multiplier}x)"
         )
     
+    def calculate_trailing_stop(self, position_type, entry_price, current_price, atr, atr_multiplier=2.25):
+        """
+        Calcula un nivel de trailing stop basado en ATR sin estado interno.
+        Usado por AdvancedRiskManager.
+        """
+        if position_type == 'long':
+            return current_price - (atr * atr_multiplier)
+        else:
+            return current_price + (atr * atr_multiplier)
+
     def create_trailing_stop(
         self,
         position_id: str,

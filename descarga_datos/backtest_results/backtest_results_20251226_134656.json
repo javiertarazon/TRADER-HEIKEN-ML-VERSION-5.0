@@ -1,0 +1,166 @@
+{
+  "config": {
+    "start_date": "2025-12-19 13:46:55.926520",
+    "end_date": "2025-12-26 13:46:55.926520",
+    "symbols": [
+      "EURUSD"
+    ],
+    "initial_capital": 10000,
+    "strategy_name": "UltraDetailedHeikinAshiMLStrategy",
+    "timeframe": "H1",
+    "max_position_size": 0.02,
+    "max_drawdown": 0.2,
+    "max_concurrent_trades": 3,
+    "stop_loss_atr_multiplier": 1.5,
+    "take_profit_atr_multiplier": 2.0,
+    "commission": 7e-05,
+    "slippage": 0.0002,
+    "spread": 0.0001,
+    "ml_threshold": 0.65,
+    "ml_threshold_min": 0.55,
+    "ml_threshold_max": 0.75,
+    "trailing_stop_pct": 0.65,
+    "scaled_tp_enabled": true,
+    "scaled_tp_levels": 3,
+    "scaled_tp_distribution": [
+      0.3,
+      0.3,
+      0.4
+    ],
+    "atr_period": 14,
+    "rsi_period": 14,
+    "stoch_period": 14,
+    "min_win_rate": 0.55,
+    "min_profit_factor": 1.2,
+    "max_consecutive_losses": 5
+  },
+  "individual_results": {
+    "EURUSD": {
+      "symbol": "EURUSD",
+      "total_trades": 1,
+      "winning_trades": 1,
+      "losing_trades": 0,
+      "win_rate": 100.0,
+      "total_pnl": 664.4509168870919,
+      "return_pct": 6.64450916887092,
+      "max_drawdown": 0.0,
+      "final_balance": 10664.450916887092,
+      "trades": [
+        {
+          "timestamp": "429",
+          "symbol": "EURUSD",
+          "type": "buy",
+          "entry_price": 1.106465873475514,
+          "position_size": 18075.56878114831,
+          "balance_before": 10000,
+          "exit_price": 1.1432354144583334,
+          "exit_timestamp": "528",
+          "pnl": 664.4509168870919,
+          "pnl_pct": 6.64450916887092,
+          "balance_after": 10664.450916887092,
+          "commission": 0.04652412569603436,
+          "slippage": 0.13292607341724105
+        }
+      ],
+      "config": {
+        "start_date": "2025-12-19 13:46:55.926520",
+        "end_date": "2025-12-26 13:46:55.926520",
+        "symbols": [
+          "EURUSD"
+        ],
+        "initial_capital": 10000,
+        "strategy_name": "UltraDetailedHeikinAshiMLStrategy",
+        "timeframe": "H1",
+        "max_position_size": 0.02,
+        "max_drawdown": 0.2,
+        "max_concurrent_trades": 3,
+        "stop_loss_atr_multiplier": 1.5,
+        "take_profit_atr_multiplier": 2.0,
+        "commission": 7e-05,
+        "slippage": 0.0002,
+        "spread": 0.0001,
+        "ml_threshold": 0.65,
+        "ml_threshold_min": 0.55,
+        "ml_threshold_max": 0.75,
+        "trailing_stop_pct": 0.65,
+        "scaled_tp_enabled": true,
+        "scaled_tp_levels": 3,
+        "scaled_tp_distribution": [
+          0.3,
+          0.3,
+          0.4
+        ],
+        "atr_period": 14,
+        "rsi_period": 14,
+        "stoch_period": 14,
+        "min_win_rate": 0.55,
+        "min_profit_factor": 1.2,
+        "max_consecutive_losses": 5
+      },
+      "execution_time": "2025-12-26T13:46:56.075697"
+    }
+  },
+  "consolidated_trades": [
+    {
+      "timestamp": "429",
+      "symbol": "EURUSD",
+      "type": "buy",
+      "entry_price": 1.106465873475514,
+      "position_size": 18075.56878114831,
+      "balance_before": 10000,
+      "exit_price": 1.1432354144583334,
+      "exit_timestamp": "528",
+      "pnl": 664.4509168870919,
+      "pnl_pct": 6.64450916887092,
+      "balance_after": 10664.450916887092,
+      "commission": 0.04652412569603436,
+      "slippage": 0.13292607341724105
+    }
+  ],
+  "consolidated_metrics": {
+    "total_trades": 1,
+    "winning_trades": 1,
+    "losing_trades": 0,
+    "win_rate": 100.0,
+    "total_pnl": 664.45,
+    "gross_profit": 664.45,
+    "gross_loss": 0.0,
+    "profit_factor": Infinity,
+    "max_drawdown": 0.0,
+    "max_drawdown_pct": 0.0,
+    "sharpe_ratio": 0,
+    "final_equity": 10664.45,
+    "return_pct": 6.64,
+    "symbol_analysis": {
+      "symbol": {
+        "0": "EURUSD"
+      },
+      "total_trades": {
+        "0": 1
+      },
+      "total_pnl": {
+        "0": 664.4509168870919
+      },
+      "avg_pnl": {
+        "0": 664.4509168870919
+      },
+      "win_rate": {
+        "0": 100.0
+      }
+    },
+    "meets_requirements": {
+      "win_rate": true,
+      "profit_factor": true,
+      "drawdown": "True",
+      "overall": "True"
+    }
+  },
+  "execution_summary": {
+    "total_symbols_tested": 1,
+    "total_trades": 1,
+    "execution_time": "2025-12-26T13:46:56.091075",
+    "data_period": "2025-12-19 to 2025-12-26",
+    "data_source": "MT5_REAL_DATA",
+    "data_integrity": "VALIDATED"
+  }
+}
